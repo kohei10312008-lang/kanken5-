@@ -255,7 +255,7 @@ body{font-family:'M PLUS Rounded 1c','Hiragino Maru Gothic Pro',sans-serif;backg
     <div class="sp-title">漢字クエスト</div>
     <div class="sp-sub">小学1〜6年生 漢字トレーニング</div>
     <div class="sp-badges">
-      <span class="sp-badge">📝 853字収録</span>
+      <span class="sp-badge" id="sp-total-badge">📝 読み込み中...</span>
       <span class="sp-badge">🎓 1〜6年生対応</span>
       <span class="sp-badge">🏅 バッジあり</span>
     </div>
@@ -481,6 +481,7 @@ let missed=[],answered=false,curQ=null;
 
 window.addEventListener('DOMContentLoaded',()=>{
   document.getElementById('total-badge').innerHTML=`<b>${DB.length}</b> 字収録`;
+  document.getElementById('sp-total-badge').textContent=`📝 ${DB.length}字収録`;
   updateStreakBanner();
   show('screen-menu');
 });
