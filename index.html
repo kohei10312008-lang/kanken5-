@@ -192,7 +192,12 @@ body{font-family:'M PLUS Rounded 1c','Hiragino Maru Gothic Pro',sans-serif;backg
 .tool-btn .tb-icon{font-size:1.2rem;display:block;margin-bottom:2px;}
 
 /* ── 統計・バッジ共通 ── */
-#screen-stats,#screen-badges{display:none;}
+#screen-stats,#screen-badges,#screen-profile{display:none;}
+.profile-card{background:var(--bg);border:2px solid transparent;border-radius:var(--radius-sm);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;transition:all .12s;font-family:inherit;text-align:left;width:100%;}
+.profile-card:hover{border-color:var(--gold);}
+.profile-card .pc-name{font-size:1rem;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:10px;}
+.profile-card .pc-avatar{width:36px;height:36px;border-radius:50%;background:var(--red-lt);display:flex;align-items:center;justify-content:center;font-size:1.1rem;}
+.profile-card .pc-del{color:var(--ink-sub);font-size:.85rem;padding:6px 10px;border-radius:50px;background:var(--surface);}
 .sub-header{display:flex;align-items:center;gap:10px;margin-bottom:20px;}
 .back-btn{background:var(--bg);border:2px solid var(--border);border-radius:50px;padding:8px 14px;font-family:inherit;font-weight:800;font-size:.8rem;color:var(--ink-sub);cursor:pointer;transition:all .12s;}
 .back-btn:hover{border-color:var(--ink-sub);}
@@ -295,6 +300,12 @@ body{font-family:'M PLUS Rounded 1c','Hiragino Maru Gothic Pro',sans-serif;backg
       <button class="tool-btn" onclick="goStats()"><span class="tb-icon">📊</span>統計を見る</button>
       <button class="tool-btn" onclick="goBadges()"><span class="tb-icon">🏅</span>バッジ</button>
     </div>
+    <div class="menu-tools">
+      <button class="tool-btn" onclick="goProfileScreen(false)"><span class="tb-icon">👤</span><span id="profile-name-label">プロフィール</span></button>
+      <button class="tool-btn" onclick="exportProfileData()"><span class="tb-icon">📤</span>書き出す</button>
+      <button class="tool-btn" onclick="document.getElementById('import-file-input').click()"><span class="tb-icon">📥</span>読み込む</button>
+    </div>
+    <input type="file" id="import-file-input" accept="application/json" style="display:none" onchange="handleImportFile(event)">
     <div class="section-label">学年を選ぶ</div>
     <div class="grade-grid">
       <button class="grade-btn active" data-grade="all" onclick="selectGrade(this)"><span class="g-emoji">🌈</span>全学年</button>
@@ -454,6 +465,20 @@ body{font-family:'M PLUS Rounded 1c','Hiragino Maru Gothic Pro',sans-serif;backg
     </div>
     <div class="badge-grid" id="badge-grid"></div>
   </div>
+  <div id="screen-profile">
+    <div class="sub-header" id="profile-back-header" style="display:none">
+      <button class="back-btn" onclick="goMenu()">← もどる</button>
+      <span class="sub-title">👤 プロフィール</span>
+    </div>
+    <div class="sp-title" style="font-size:1.3rem;margin-bottom:4px;" id="profile-screen-title">だれが使う？</div>
+    <div class="sp-sub" style="margin-bottom:20px;">プロフィールを選んでね</div>
+    <div id="profile-list" style="display:flex;flex-direction:column;gap:10px;margin-bottom:24px;"></div>
+    <div class="section-label">新しいプロフィールを作る</div>
+    <div style="display:flex;gap:8px;margin-top:8px;">
+      <input type="text" id="new-profile-name" class="write-input" placeholder="名前（10文字まで）" maxlength="10" style="font-size:1rem;text-align:left;">
+      <button class="start-btn" style="width:auto;padding:0 20px;flex-shrink:0;" onclick="createProfile()">作成</button>
+    </div>
+  </div>
 </div>
 <div class="badge-modal" id="badge-modal">
   <div class="badge-modal-card">
@@ -482,8 +507,16 @@ let missed=[],answered=false,curQ=null;
 window.addEventListener('DOMContentLoaded',()=>{
   document.getElementById('total-badge').innerHTML=`<b>${DB.length}</b> 字収録`;
   document.getElementById('sp-total-badge').textContent=`📝 ${DB.length}字収録`;
-  updateStreakBanner();
-  show('screen-menu');
+  const savedId=getActiveProfileId();
+  const profiles=loadProfiles();
+  if(savedId&&profiles.some(p=>p.id===savedId)){
+    activeProfileId=savedId;
+    updateProfileLabel();
+    updateStreakBanner();
+    show('screen-menu');
+  }else{
+    goProfileScreen(true);
+  }
 });
 
 function selectGrade(el){document.querySelectorAll('.grade-btn').forEach(b=>b.classList.remove('active'));el.classList.add('active');selGrade=el.dataset.grade;}
@@ -769,30 +802,161 @@ function showResult(){
 function modeLabel(m){return{kaki:'書き取り',yomi:'読み',taigi:'対義語類義語',bushu:'部首',onkun:'音訓（基本）',onkunAdv:'音訓（応用）',kouzou:'熟語の構成',yoji:'四字熟語',goji:'誤字訂正',random:'力だめし'}[m]||m;}
 function retryQuiz(){startQuiz();}
 function goMenu(){updateStreakBanner();show('screen-menu');}
-function show(id){['screen-loading','screen-menu','screen-quiz','screen-result','screen-stats','screen-badges'].forEach(s=>{document.getElementById(s).style.display=s===id?'block':'none';});}
+function show(id){['screen-loading','screen-menu','screen-quiz','screen-result','screen-stats','screen-badges','screen-profile'].forEach(s=>{document.getElementById(s).style.display=s===id?'block':'none';});}
 function shuffle(arr){for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}return arr;}
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&document.getElementById('next-btn').classList.contains('show'))nextQ();});
+
+// ===== プロフィール管理 =====
+const PROFILES_KEY='kanjiquest_profiles_v1', ACTIVE_PROFILE_KEY='kanjiquest_active_profile_v1';
+let activeProfileId=null;
+
+function lsGet(key,fallback){try{const v=JSON.parse(localStorage.getItem(key));return v==null?fallback:v;}catch(e){return fallback;}}
+function lsSet(key,val){try{localStorage.setItem(key,JSON.stringify(val));}catch(e){}}
+
+function profileKey(base){return `${base}::${activeProfileId||'default'}`;}
+
+function loadProfiles(){return lsGet(PROFILES_KEY,[]);}
+function saveProfiles(p){lsSet(PROFILES_KEY,p);}
+function getActiveProfileId(){return lsGet(ACTIVE_PROFILE_KEY,null);}
+function setActiveProfileId(id){lsSet(ACTIVE_PROFILE_KEY,id);activeProfileId=id;}
+
+const AVATARS=['🦊','🐱','🐶','🐼','🐻','🐰','🦁','🐯','🐨','🐵','🦉','🐸'];
+function avatarFor(id){let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))>>>0;return AVATARS[h%AVATARS.length];}
+
+function createProfile(){
+  const input=document.getElementById('new-profile-name');
+  const name=input.value.trim();
+  if(!name){input.focus();return;}
+  const profiles=loadProfiles();
+  if(profiles.some(p=>p.name===name)){alert('同じ名前のプロフィールがすでにあります。');return;}
+  const id='p_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
+  profiles.push({id,name,createdAt:new Date().toISOString()});
+  saveProfiles(profiles);
+  input.value='';
+  selectProfile(id);
+}
+
+function selectProfile(id){
+  setActiveProfileId(id);
+  updateProfileLabel();
+  updateStreakBanner();
+  goMenu();
+}
+
+function deleteProfile(id,ev){
+  ev.stopPropagation();
+  const profiles=loadProfiles();
+  const p=profiles.find(x=>x.id===id);
+  if(!p)return;
+  if(!confirm(`「${p.name}」のプロフィールと学習データを削除します。元にはもどせません。よろしいですか？`))return;
+  [LS_HISTORY,LS_STREAK,LS_MASTERY,LS_BADGES,LS_SEEN].forEach(base=>{
+    try{localStorage.removeItem(`${base}::${id}`);}catch(e){}
+  });
+  const remaining=profiles.filter(x=>x.id!==id);
+  saveProfiles(remaining);
+  if(activeProfileId===id){
+    setActiveProfileId(null);
+  }
+  renderProfileList();
+}
+
+function renderProfileList(){
+  const profiles=loadProfiles();
+  const list=document.getElementById('profile-list');
+  if(profiles.length===0){
+    list.innerHTML='<div class="empty-msg">まだプロフィールがありません。下から作ってね</div>';
+    return;
+  }
+  list.innerHTML=profiles.map(p=>`
+    <button class="profile-card" onclick="selectProfile('${p.id}')">
+      <span class="pc-name"><span class="pc-avatar">${avatarFor(p.id)}</span>${p.name}</span>
+      <span class="pc-del" onclick="deleteProfile('${p.id}',event)">削除</span>
+    </button>
+  `).join('');
+}
+
+function goProfileScreen(isFirstRun){
+  document.getElementById('profile-back-header').style.display=isFirstRun?'none':'flex';
+  document.getElementById('profile-screen-title').textContent=isFirstRun?'だれが使う？':'プロフィールを切りかえる';
+  renderProfileList();
+  show('screen-profile');
+}
+
+function updateProfileLabel(){
+  const profiles=loadProfiles();
+  const p=profiles.find(x=>x.id===activeProfileId);
+  const el=document.getElementById('profile-name-label');
+  if(el)el.textContent=p?p.name:'プロフィール';
+}
+
+// ===== データの書き出し・読み込み =====
+function exportProfileData(){
+  const profiles=loadProfiles();
+  const p=profiles.find(x=>x.id===activeProfileId);
+  const payload={
+    app:'kanjiquest',version:1,exportedAt:new Date().toISOString(),
+    profileName:p?p.name:'プロフィール',
+    data:{
+      history:loadHistory(),streak:loadStreak(),mastery:loadMastery(),
+      badges:loadBadges(),seen:[...loadSeenBadges()]
+    }
+  };
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  const dateStr=todayStr();
+  a.href=url;
+  a.download=`kanjiquest_${payload.profileName}_${dateStr}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function handleImportFile(ev){
+  const file=ev.target.files[0];
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try{
+      const payload=JSON.parse(e.target.result);
+      if(!payload||payload.app!=='kanjiquest'||!payload.data)throw new Error('形式が正しくありません');
+      const profiles=loadProfiles();
+      const cur=profiles.find(x=>x.id===activeProfileId);
+      const curName=cur?cur.name:'現在のプロフィール';
+      if(!confirm(`「${curName}」のデータを、書き出したファイル（${payload.profileName||'不明'}）の内容で上書きします。よろしいですか？`))return;
+      saveHistory(payload.data.history||[]);
+      saveStreak(payload.data.streak||{lastDate:null,current:0,longest:0});
+      saveMastery(payload.data.mastery||{});
+      saveBadges(payload.data.badges||[]);
+      lsSet(profileKey(LS_SEEN),payload.data.seen||[]);
+      alert('読み込みが完了しました！');
+      location.reload();
+    }catch(err){
+      alert('読み込みに失敗しました。ファイルの形式を確認してください。');
+    }
+  };
+  reader.readAsText(file);
+  ev.target.value='';
+}
 
 // ===== 統計・ストリーク・バッジ =====
 const LS_HISTORY='kanjiquest_history_v1', LS_STREAK='kanjiquest_streak_v1',
       LS_MASTERY='kanjiquest_mastery_v1', LS_BADGES='kanjiquest_badges_v1',
       LS_SEEN='kanjiquest_badges_seen_v1';
 
-function lsGet(key,fallback){try{const v=JSON.parse(localStorage.getItem(key));return v==null?fallback:v;}catch(e){return fallback;}}
-function lsSet(key,val){try{localStorage.setItem(key,JSON.stringify(val));}catch(e){}}
-
-function loadHistory(){return lsGet(LS_HISTORY,[]);}
-function saveHistory(h){lsSet(LS_HISTORY,h.slice(-500));}
-function loadStreak(){return lsGet(LS_STREAK,{lastDate:null,current:0,longest:0});}
-function saveStreak(s){lsSet(LS_STREAK,s);}
-function loadMastery(){return lsGet(LS_MASTERY,{});}
-function saveMastery(m){lsSet(LS_MASTERY,m);}
-function loadBadges(){return lsGet(LS_BADGES,[]);}
-function saveBadges(b){lsSet(LS_BADGES,b);}
-function loadSeenBadges(){return new Set(lsGet(LS_SEEN,[]));}
+function loadHistory(){return lsGet(profileKey(LS_HISTORY),[]);}
+function saveHistory(h){lsSet(profileKey(LS_HISTORY),h.slice(-500));}
+function loadStreak(){return lsGet(profileKey(LS_STREAK),{lastDate:null,current:0,longest:0});}
+function saveStreak(s){lsSet(profileKey(LS_STREAK),s);}
+function loadMastery(){return lsGet(profileKey(LS_MASTERY),{});}
+function saveMastery(m){lsSet(profileKey(LS_MASTERY),m);}
+function loadBadges(){return lsGet(profileKey(LS_BADGES),[]);}
+function saveBadges(b){lsSet(profileKey(LS_BADGES),b);}
+function loadSeenBadges(){return new Set(lsGet(profileKey(LS_SEEN),[]));}
 function markBadgeSeen(id){
   const s=loadSeenBadges();
-  if(!s.has(id)){s.add(id);lsSet(LS_SEEN,[...s]);}
+  if(!s.has(id)){s.add(id);lsSet(profileKey(LS_SEEN),[...s]);}
 }
 
 function todayStr(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
