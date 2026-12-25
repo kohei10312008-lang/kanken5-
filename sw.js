@@ -1,5 +1,5 @@
 /* 漢字クエスト Service Worker */
-const CACHE = 'kanken5--pwa-v1';
+const CACHE = 'kanken5--pwa-v2';
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./kanken5_quiz.html", "./kanken5_words.json"];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
